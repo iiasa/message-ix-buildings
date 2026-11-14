@@ -47,10 +47,43 @@ dir.create(dir_message_linking, recursive = TRUE, showWarnings = FALSE)
 source(file.path(dir_message_linking, "load_scenario_config.R"))
 scenarios <- load_scenarios()
 
-path_message_final <- file.path(getwd(), "data", "final_energy_rc.csv")
+# Prefer message_linking (written by sturm_single_region.py) when it has *_rc
+# technologies; otherwise fall back to the packaged default.
+path_message_final_linking <- file.path(
+  dir_message_linking, "final_energy_rc.csv"
+)
+path_message_final_default <- file.path(
+  getwd(), "data", "final_energy_rc_default.csv"
+)
 
-if (!file.exists(path_message_final)) {
-  stop("MESSAGE final-energy file not found: ", path_message_final)
+has_rc_technology <- function(path) {
+  if (!file.exists(path)) {
+    return(FALSE)
+  }
+  peek <- read_csv(path, show_col_types = FALSE)
+  if (!"technology" %in% names(peek)) {
+    return(FALSE)
+  }
+  any(str_detect(as.character(peek$technology), "_rc$"), na.rm = TRUE)
+}
+
+if (has_rc_technology(path_message_final_linking)) {
+  path_message_final <- path_message_final_linking
+} else if (file.exists(path_message_final_default)) {
+  if (file.exists(path_message_final_linking)) {
+    message(
+      "message_linking/final_energy_rc.csv has no *_rc technologies; ",
+      "using data/final_energy_rc_default.csv instead."
+    )
+  }
+  path_message_final <- path_message_final_default
+} else {
+  stop(
+    "MESSAGE final-energy file not found or unusable. Tried:\n  ",
+    path_message_final_linking,
+    " (requires technology ending in _rc)\n  ",
+    path_message_final_default
+  )
 }
 
 
@@ -254,7 +287,7 @@ message_fossil_2020 <- message_fossil_by_fuel_2020(message_rc)
 
 cat("Scenarios: ", paste(scenarios, collapse = ", "), "\n", sep = "")
 cat(
-  "MESSAGE final energy 2020 (data/final_energy_rc.csv): ",
+  "MESSAGE final energy 2020 (", path_message_final, "): ",
   round(message_total_2020, 4),
   " GWa\n",
   sep = ""
